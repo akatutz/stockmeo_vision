@@ -1,0 +1,33 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Virtual environments
+.venv/
+.venv_*/
+venv/
+env/
+
+# Local runtime noise
+*.log
+logs/
+*.tmp
+*.bak
+
+# Local settings and secrets
+.env
+.env.*
+!.env.example
+
+# Windows / editor
+Thumbs.db
+Desktop.ini
+.DS_Store
+.idea/
+.vscode/
+

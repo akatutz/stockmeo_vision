@@ -1,0 +1,4 @@
+assets/models/*.onnx filter=lfs diff=lfs merge=lfs -text
+assets/models/*.pt filter=lfs diff=lfs merge=lfs -text
+assets/stockfish/*.exe filter=lfs diff=lfs merge=lfs -text
+

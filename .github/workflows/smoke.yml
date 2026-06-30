@@ -1,0 +1,30 @@
+name: Smoke
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  python-smoke:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt
+
+      - name: Compile
+        run: python -m compileall -q main.py core ui utils
+
+      - name: Import smoke
+        run: python -c "import main; print('import OK')"
+

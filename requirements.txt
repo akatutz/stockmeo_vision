@@ -1,0 +1,9 @@
+onnxruntime==1.16.3
+opencv-python==4.11.0.86
+PyQt5==5.15.11
+stockfish==5.2.0
+python-chess==1.999
+pywin32==311
+numpy==1.26.4
+pynput==1.8.1
+mss==10.2.0
