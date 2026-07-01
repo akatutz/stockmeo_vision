@@ -4,6 +4,8 @@ from dataclasses import dataclass
 import cv2
 import numpy as np
 
+from core.config import BOARD_OBSTRUCTION_SAMPLE_SIZE
+
 
 @dataclass
 class ActiveBoard:
@@ -230,13 +232,35 @@ class BoardManager:
         if roi.size == 0:
             return True
 
+        downsampled = False
+        sample_size = max(0, BOARD_OBSTRUCTION_SAMPLE_SIZE)
+        max_dim = max(roi.shape[:2])
+        if sample_size and max_dim > sample_size:
+            scale = sample_size / float(max_dim)
+            roi = cv2.resize(
+                roi,
+                (
+                    max(1, int(round(roi.shape[1] * scale))),
+                    max(1, int(round(roi.shape[0] * scale))),
+                ),
+                interpolation=cv2.INTER_AREA,
+            )
+            downsampled = True
+
         hsv = cv2.cvtColor(roi, cv2.COLOR_BGR2HSV)
         red_mask = (
             ((hsv[:, :, 0] < 8) | (hsv[:, :, 0] > 170))
             & (hsv[:, :, 1] > 120)
             & (hsv[:, :, 2] > 120)
         )
-        if float(np.mean(red_mask)) < 0.03:
+        red_ratio_threshold = 0.03
+        component_threshold = 0.02
+        if downsampled:
+            pixel_slack = 1.0 / float(max(1, min(roi.shape[:2])))
+            red_ratio_threshold = max(0.015, red_ratio_threshold - pixel_slack)
+            component_threshold = max(0.01, component_threshold - pixel_slack)
+
+        if float(np.mean(red_mask)) < red_ratio_threshold:
             return False
 
         component_count, _labels, stats, _centroids = cv2.connectedComponentsWithStats(
@@ -247,7 +271,7 @@ class BoardManager:
             return False
 
         largest = max(stats[1:, cv2.CC_STAT_AREA]) / float(red_mask.size)
-        return largest >= 0.02
+        return largest >= component_threshold
 
     def _expire(self, now):
         expired = [

@@ -5,6 +5,7 @@ import onnxruntime as ort
 from core.config import (
     DETECTOR_CONFIDENCE,
     DETECTOR_IMAGE_SIZE,
+    DETECTOR_NMS_IOU,
     DETECTOR_PROVIDER,
     DETECTOR_THREADS,
     DML_DEVICE_ID,
@@ -135,7 +136,47 @@ class CatChessDetector:
                 "score": float(score),
             })
 
-        return detections
+        return self._nms(detections)
+
+    def _nms(self, detections):
+        if DETECTOR_NMS_IOU <= 0 or len(detections) <= 1:
+            return detections
+
+        kept = []
+        by_label = {}
+        for det in detections:
+            if det["label"] == "board":
+                kept.append(det)
+                continue
+            by_label.setdefault(det["label"], []).append(det)
+
+        for items in by_label.values():
+            selected = []
+            items.sort(key=lambda d: d.get("score", 0.0), reverse=True)
+            for det in items:
+                overlaps = (
+                    self._iou(det["box"], old["box"]) >= DETECTOR_NMS_IOU
+                    for old in selected
+                )
+                if not any(overlaps):
+                    selected.append(det)
+            kept.extend(selected)
+
+        return kept
+
+    @staticmethod
+    def _iou(a, b):
+        x1 = max(a[0], b[0])
+        y1 = max(a[1], b[1])
+        x2 = min(a[2], b[2])
+        y2 = min(a[3], b[3])
+        inter = max(0.0, x2 - x1) * max(0.0, y2 - y1)
+        if inter <= 0:
+            return 0.0
+        area_a = max(0.0, a[2] - a[0]) * max(0.0, a[3] - a[1])
+        area_b = max(0.0, b[2] - b[0]) * max(0.0, b[3] - b[1])
+        union = area_a + area_b - inter
+        return inter / union if union > 0 else 0.0
 
     def detect(self):
         img = self.screen.capture()

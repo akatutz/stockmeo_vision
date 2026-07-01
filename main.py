@@ -1,4 +1,5 @@
 import sys
+import time
 from queue import Empty, Full, Queue
 
 from core.detector import CatChessDetector
@@ -14,6 +15,8 @@ from core.config import (
     DETECTOR_ACTIVE_SLEEP_MS,
     DETECTOR_IDLE_SLEEP_MAX_MS,
     DETECTOR_IDLE_SLEEP_STEP_MS,
+    MOUSE_FLIP_BUTTONS,
+    MOUSE_FLIP_DEBOUNCE_MS,
 )
 from core.board_manager import BoardManager
 from core.engine import CatChessEngine
@@ -35,10 +38,55 @@ class MouseListener(QThread):
     def __init__(self):
         super().__init__()
         self._listener = None
+        self._last_flip_time = 0.0
+        self._flip_buttons = self._configured_flip_buttons()
+        self._ignored_side_buttons_logged = set()
+        log(
+            "[*] Mouse flip buttons: "
+            f"{', '.join(sorted(str(button) for button in self._flip_buttons))} "
+            f"(debounce={MOUSE_FLIP_DEBOUNCE_MS}ms)"
+        )
+
+    @staticmethod
+    def _configured_flip_buttons():
+        buttons = {
+            getattr(pynput_mouse.Button, name, None)
+            for name in MOUSE_FLIP_BUTTONS
+        }
+        buttons.discard(None)
+        return buttons or {pynput_mouse.Button.x2}
+
+    def _should_emit_flip(self, button, pressed, now=None):
+        if not pressed:
+            return False
+
+        if button not in self._flip_buttons:
+            side_buttons = {
+                getattr(pynput_mouse.Button, "x1", None),
+                getattr(pynput_mouse.Button, "x2", None),
+            }
+            side_buttons.discard(None)
+            if button in side_buttons and button not in self._ignored_side_buttons_logged:
+                self._ignored_side_buttons_logged.add(button)
+                log(
+                    f"[*] Mouse side button ignored: {button}. "
+                    "Set MEOMEO_MOUSE_FLIP_BUTTONS=x1,x2 to enable it."
+                )
+            return False
+
+        now = time.monotonic() if now is None else now
+        elapsed_ms = (now - self._last_flip_time) * 1000.0
+        if elapsed_ms < MOUSE_FLIP_DEBOUNCE_MS:
+            log(f"[*] Ignored mouse flip bounce: {button} ({elapsed_ms:.0f}ms)")
+            return False
+
+        self._last_flip_time = now
+        log(f"[*] Mouse flip button accepted: {button}")
+        return True
 
     def run(self):
         def on_click(x, y, button, pressed):
-            if pressed and button == pynput_mouse.Button.x2:
+            if self._should_emit_flip(button, pressed):
                 self.mouse5_pressed.emit()
 
         self._listener = pynput_mouse.Listener(on_click=on_click)
@@ -382,6 +430,8 @@ if __name__ == "__main__":
     def on_flip():
         overlay.toggle_side()
         shared_state["is_flipped"] = overlay.is_flipped
+        side = "black" if overlay.is_flipped else "white"
+        log(f"[*] Board side flipped: {side}")
         reset_analysis()
 
     def set_side(flipped):
